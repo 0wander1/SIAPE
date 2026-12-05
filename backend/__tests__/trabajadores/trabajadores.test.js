@@ -131,6 +131,60 @@ describe('POST /api/trabajadores', () => {
     expect(res.status).toBe(409);
     expect(res.body.message).toBe('El nombre de usuario ya está en uso.');
   });
+
+  test('retorna 400 con password de 5 caracteres', async () => {
+    // El controlador rechaza la contraseña antes de llamar al servicio,
+    // así que no se crea ningún trabajador.
+    const res = await request(app)
+      .post('/api/trabajadores')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        cargo:     'vendedor',
+        user_name: `${TEST_USERNAME}_corta`,
+        password:  'abc12',
+        direccion: 'Calle Test 3',
+        turno:     'Mañana',
+        celular:   '3001112233',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo password debe ser texto de al menos 6 caracteres.');
+  });
+
+  test('retorna 400 con password numérico', async () => {
+    // 123456 tiene 6 dígitos, pero no es texto: bcrypt fallaría con un número.
+    const res = await request(app)
+      .post('/api/trabajadores')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        cargo:     'vendedor',
+        user_name: `${TEST_USERNAME}_num`,
+        password:  123456,
+        direccion: 'Calle Test 4',
+        turno:     'Tarde',
+        celular:   '3004445566',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo password debe ser texto de al menos 6 caracteres.');
+  });
+});
+
+// ─────────────────────────────────────────────
+// PUT /api/trabajadores/:id
+// ─────────────────────────────────────────────
+describe('PUT /api/trabajadores/:id', () => {
+  test('retorna 400 con nueva_contrasena corta', async () => {
+    // Se usa el trabajador creado en POST (aún no eliminado). El controlador rechaza
+    // la petición antes de llegar al servicio, así que la contraseña no cambia.
+    const res = await request(app)
+      .put(`/api/trabajadores/${idCreado}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ contrasena_actual: 'TestPass123!', nueva_contrasena: 'abc' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo nueva_contrasena debe ser texto de al menos 6 caracteres.');
+  });
 });
 
 // ─────────────────────────────────────────────

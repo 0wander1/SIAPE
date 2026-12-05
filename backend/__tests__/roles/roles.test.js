@@ -139,10 +139,12 @@ describe('editarTrabajador', () => {
     //   - si existe, bcrypt.compare('x', hash) falla → 401.
     // Solo se ejecutaría un UPDATE si la contraseña real del trabajador 2 fuera 'x'.
     // Por eso se verifica únicamente que la respuesta no sea 403.
+    // nueva_contrasena tiene al menos 6 caracteres para superar la validación del
+    // controlador; si no, respondería 400 sin llegar al servicio.
     const res = await request(app)
       .put('/api/trabajadores/2')
       .set('Authorization', `Bearer ${tokenNoAdmin}`)
-      .send({ contrasena_actual: 'x', nueva_contrasena: 'y' });
+      .send({ contrasena_actual: 'x', nueva_contrasena: 'nuevaClave123' });
 
     expect(res.status).not.toBe(403);
   });

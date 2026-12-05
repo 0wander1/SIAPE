@@ -103,10 +103,16 @@ async function generateTokenForUser(id) {
 
 // ── Verificación en dos pasos ────────────────────────────────────────────────
 
-// Almacén en memoria: clave = id_usuario_trab, valor = { codigo, expira }.
+// Almacén en memoria: clave = id_usuario_trab, valor = { codigo, expira, intentosFallidos }.
 // Se usa un Map y no la BD para evitar escrituras innecesarias y porque los
 // códigos son efímeros: no importa si se pierden al reiniciar el proceso.
 const codigosTemporales = new Map();
+
+// Número máximo de intentos fallidos permitidos por código. Al llegar a este límite
+// el código se borra y el usuario debe volver a iniciar sesión para recibir uno nuevo.
+// Sin este límite, los 10 minutos de vigencia bastarían para probar por fuerza bruta
+// una parte importante del millón de combinaciones posibles.
+const MAX_INTENTOS_CODIGO = 5;
 
 // Devuelve un número aleatorio de 6 dígitos como string con ceros a la izquierda.
 // Math.random() produce [0, 1); multiplicar por 1_000_000 da [0, 1000000).
@@ -119,16 +125,21 @@ function generateCode() {
 // La marca de expiración se calcula como la hora actual más 10 minutos en milisegundos
 // (10 * 60 * 1000 = 600 000 ms), de modo que verifyCode pueda compararla con Date.now()
 // para rechazar códigos que ya superaron ese límite temporal.
+// intentosFallidos arranca en 0 con cada código nuevo, así que un nuevo login
+// reinicia el contador.
 function saveCode(id, codigo) {
   codigosTemporales.set(id, {
     codigo,
     expira: Date.now() + 10 * 60 * 1000,
+    intentosFallidos: 0,
   });
 }
 
 // Retorna true si el código existe, no ha expirado y coincide; false en cualquier
 // otro caso. Si la validación pasa, elimina la entrada para que el código sea
 // de un solo uso y no pueda reutilizarse tras el login exitoso.
+// Cada código incorrecto suma un intento fallido; al llegar a MAX_INTENTOS_CODIGO
+// se elimina la entrada, de modo que incluso el código correcto deja de servir.
 function verifyCode(id, codigo) {
   const entry = codigosTemporales.get(id);
   if (!entry) return false;
@@ -136,7 +147,13 @@ function verifyCode(id, codigo) {
     codigosTemporales.delete(id);
     return false;
   }
-  if (entry.codigo !== codigo) return false;
+  if (entry.codigo !== codigo) {
+    entry.intentosFallidos += 1;
+    if (entry.intentosFallidos >= MAX_INTENTOS_CODIGO) {
+      codigosTemporales.delete(id);
+    }
+    return false;
+  }
   codigosTemporales.delete(id);
   return true;
 }

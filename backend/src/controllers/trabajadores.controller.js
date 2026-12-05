@@ -2,6 +2,21 @@
 // No ejecuta consultas SQL, no genera hashes ni maneja transacciones.
 const trabajadoresService = require('../services/trabajadores.service');
 
+// Longitud mínima exigida a cualquier contraseña que se cree o se cambie.
+const LONGITUD_MINIMA_CONTRASENA = 6;
+
+// Devuelve true si el valor es texto con al menos LONGITUD_MINIMA_CONTRASENA caracteres.
+// Se exige typeof 'string' porque bcrypt falla con otros tipos (null, números, objetos)
+// y eso terminaría en un 500 en lugar de un 400.
+function esContrasenaValida(valor) {
+  return typeof valor === 'string' && valor.length >= LONGITUD_MINIMA_CONTRASENA;
+}
+
+// Mensaje de error para un campo de contraseña inválido, en el mismo estilo que los demás.
+function mensajeContrasenaInvalida(campo) {
+  return `El campo ${campo} debe ser texto de al menos ${LONGITUD_MINIMA_CONTRASENA} caracteres.`;
+}
+
 // Devuelve todos los trabajadores con columnas públicas. Un array vacío es 200 válido.
 async function getAll(req, res, next) {
   try {
@@ -43,6 +58,12 @@ async function create(req, res, next) {
       });
     }
 
+    // La comprobación anterior solo detecta valores ausentes o falsy; aquí se exige
+    // además que la contraseña sea texto con la longitud mínima.
+    if (!esContrasenaValida(password)) {
+      return res.status(400).json({ message: mensajeContrasenaInvalida('password') });
+    }
+
     // Se pasa req.body completo para que el servicio reciba también los opcionales
     // (direccion, turno, celular) sin necesidad de enumerarlos en el controlador.
     const nuevo = await trabajadoresService.create(req.body);
@@ -57,6 +78,15 @@ async function create(req, res, next) {
 // según los campos del body: cambio de contraseña o actualización de perfil.
 async function update(req, res, next) {
   try {
+    // nueva_contrasena (cambio propio) y password (reseteo por administrador) son
+    // opcionales en una actualización: solo se validan si vienen en el body.
+    const body = req.body ?? {};
+    for (const campo of ['nueva_contrasena', 'password']) {
+      if (Object.prototype.hasOwnProperty.call(body, campo) && !esContrasenaValida(body[campo])) {
+        return res.status(400).json({ message: mensajeContrasenaInvalida(campo) });
+      }
+    }
+
     const actualizado = await trabajadoresService.update(req.params.id, req.body);
     // null del servicio indica que el trabajador no existe en BD (affectedRows === 0).
     if (!actualizado) {
