@@ -171,6 +171,73 @@ describe('POST /api/pagos', () => {
       `El monto supera el saldo pendiente (${saldoPendiente})`
     );
   });
+
+  test('retorna 400 con monto negativo', async () => {
+    const res = await request(app)
+      .post('/api/pagos')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        monto_pagado:                  -50,
+        fecha_pago:                    new Date().toISOString().split('T')[0],
+        metodo_pago:                   'efectivo',
+        factura_id_factura:            facturaId,
+        usuario_trab_id_usuario_trab:  adminId,
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo monto_pagado debe ser un número mayor que 0.');
+  });
+
+  test('retorna 400 con monto "0" como string', async () => {
+    // "0" es un string no vacío (truthy), por lo que supera la comprobación de
+    // campos requeridos y debe ser rechazado por la validación del monto.
+    const res = await request(app)
+      .post('/api/pagos')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        monto_pagado:                  '0',
+        fecha_pago:                    new Date().toISOString().split('T')[0],
+        metodo_pago:                   'efectivo',
+        factura_id_factura:            facturaId,
+        usuario_trab_id_usuario_trab:  adminId,
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo monto_pagado debe ser un número mayor que 0.');
+  });
+
+  test('retorna 400 con monto no numérico', async () => {
+    const res = await request(app)
+      .post('/api/pagos')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        monto_pagado:                  'abc',
+        fecha_pago:                    new Date().toISOString().split('T')[0],
+        metodo_pago:                   'efectivo',
+        factura_id_factura:            facturaId,
+        usuario_trab_id_usuario_trab:  adminId,
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo monto_pagado debe ser un número mayor que 0.');
+  });
+});
+
+// ─────────────────────────────────────────────
+// PUT /api/pagos/:id
+// ─────────────────────────────────────────────
+describe('PUT /api/pagos/:id', () => {
+  test('retorna 400 al editar el pago creado con monto negativo', async () => {
+    // Se usa el pago creado en POST (aún no eliminado): la validación del controlador
+    // rechaza la petición antes de llegar al servicio, por lo que el pago no se modifica.
+    const res = await request(app)
+      .put(`/api/pagos/${idCreado}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ monto_pagado: -50 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('El campo monto_pagado debe ser un número mayor que 0.');
+  });
 });
 
 // ─────────────────────────────────────────────

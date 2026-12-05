@@ -2,6 +2,20 @@
 // al servicio. No calcula saldos, no actualiza estados de facturas ni gestiona pagos parciales.
 const pagosService = require('../services/pagos.service');
 
+// Mensaje único para cualquier monto inválido, compartido por create y update.
+const MENSAJE_MONTO_INVALIDO = 'El campo monto_pagado debe ser un número mayor que 0.';
+
+// Valida que monto_pagado sea un número finito mayor que 0.
+// Se aceptan números y strings numéricos (p. ej. "150.50" desde un input de formulario),
+// pero se rechazan otros tipos (booleanos, arrays, objetos) aunque Number() los convierta,
+// y strings vacíos o solo con espacios, que Number() convertiría en 0.
+function esMontoValido(valor) {
+  if (typeof valor !== 'number' && typeof valor !== 'string') return false;
+  if (typeof valor === 'string' && valor.trim() === '') return false;
+  const numero = Number(valor);
+  return Number.isFinite(numero) && numero > 0;
+}
+
 // Devuelve todos los pagos con el número de factura resuelto. Array vacío es 200 válido.
 async function getAll(req, res, next) {
   try {
@@ -43,6 +57,12 @@ async function create(req, res, next) {
       });
     }
 
+    // La comprobación anterior solo detecta valores ausentes o falsy; un negativo,
+    // un string no numérico o el string "0" pasarían. Aquí se exige un número finito > 0.
+    if (!esMontoValido(monto_pagado)) {
+      return res.status(400).json({ message: MENSAJE_MONTO_INVALIDO });
+    }
+
     // Se pasa req.body completo para que el servicio reciba también referencia_transaccion.
     const nuevo = await pagosService.create(req.body);
     // HTTP 201 Created: se generó una nueva fila en "pago" y se actualizó "factura".
@@ -58,6 +78,12 @@ async function create(req, res, next) {
 // se controla en el servicio. null del servicio → 404.
 async function update(req, res, next) {
   try {
+    // monto_pagado es opcional en una actualización parcial: solo se valida si viene en el body.
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'monto_pagado')
+        && !esMontoValido(req.body.monto_pagado)) {
+      return res.status(400).json({ message: MENSAJE_MONTO_INVALIDO });
+    }
+
     const actualizado = await pagosService.update(req.params.id, req.body);
     if (!actualizado) {
       return res.status(404).json({ message: 'Pago no encontrado.' });
