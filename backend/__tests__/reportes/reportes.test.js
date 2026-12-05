@@ -10,6 +10,15 @@ jest.mock('../../src/services/email.service', () => ({
 
 let token;
 
+// Token de un usuario no administrador, firmado directamente con JWT_SECRET igual que en
+// __tests__/roles/roles.test.js: verifyToken solo comprueba firma y expiración, y
+// requireAdmin lee el cargo del payload, así que no depende de usuarios reales en la BD.
+const tokenNoAdmin = jwt.sign(
+  { id: 2, user_name: 'colab_test', cargo: 'Bodeguero' },
+  process.env.JWT_SECRET,
+  { expiresIn: '1h' }
+);
+
 beforeAll(async () => {
   jest.spyOn(authService, 'generateCode').mockReturnValue('123456');
 
@@ -39,6 +48,18 @@ afterAll(async () => {
 // GET /api/reportes/ventas
 // ─────────────────────────────────────────────
 describe('GET /api/reportes/ventas', () => {
+  test('retorna 403 con token de usuario no administrador', async () => {
+    // requireAdmin responde antes de que la petición llegue al controlador,
+    // así que no se consulta la base de datos.
+    const res = await request(app)
+      .get('/api/reportes/ventas')
+      .query({ fecha_inicio: '2025-01-01', fecha_fin: '2025-12-31' })
+      .set('Authorization', `Bearer ${tokenNoAdmin}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('No tienes permisos para realizar esta acción.');
+  });
+
   test('retorna 200 con fechas válidas y agrupacion=semana', async () => {
     const res = await request(app)
       .get('/api/reportes/ventas')

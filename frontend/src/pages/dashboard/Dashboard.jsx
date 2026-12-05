@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatCOP, formatDate } from '../../utils/format.js';
 import api from '../../services/api.js';
+import useRole from '../../hooks/useRole.js';
 import styles from './Dashboard.module.css';
 
 // Milisegundos en un día. Se usa para convertir la diferencia entre fechas
@@ -94,6 +95,14 @@ function Dashboard() {
   const [tokenReady, setTokenReady] = useState(() => Boolean(localStorage.getItem('siape_token')));
   const pollRef = useRef(null);
 
+  // Mismo criterio de rol que Sidebar: useRole lee el `cargo` guardado en localStorage.
+  // El reporte de ventas es exclusivo de administradores (el backend responde 403 a
+  // los demás, y el interceptor de Axios cerraría la sesión), así que solo se consulta
+  // y se muestra cuando el usuario es admin. Se guarda como booleano para usarlo en
+  // las dependencias del efecto de carga.
+  const { isAdmin } = useRole();
+  const admin = isAdmin();
+
   useEffect(() => {
     if (tokenReady) return;
     pollRef.current = setInterval(() => {
@@ -117,9 +126,12 @@ function Dashboard() {
     // Consulta el resumen de ventas entre el primer día del mes y hoy.
     // El campo `ingresos_totales` puede llegar como string desde el backend,
     // por eso se convierte explícitamente con Number().
-    api.get(`/reportes/ventas?fecha_inicio=${mes}&fecha_fin=${hoy}`)
-      .then(({ data }) => setBalanceVentas(Number(data.resumen?.ingresos_totales) || 0))
-      .catch(() => {});
+    // Solo para administradores: /reportes/ventas exige rol admin en el backend.
+    if (admin) {
+      api.get(`/reportes/ventas?fecha_inicio=${mes}&fecha_fin=${hoy}`)
+        .then(({ data }) => setBalanceVentas(Number(data.resumen?.ingresos_totales) || 0))
+        .catch(() => {});
+    }
 
     // ── Métrica 2: productos próximos a vencer ──────────────────────────────
     // Se necesitan dos recursos independientes: la lista de productos (para
@@ -182,7 +194,7 @@ function Dashboard() {
         setProveedoresActivos(activos.length);
       })
       .catch(() => {});
-  }, [tokenReady]);
+  }, [tokenReady, admin]);
 
   const hoy      = todayLocal();
   const navigate = useNavigate();
@@ -195,14 +207,17 @@ function Dashboard() {
           El color con sufijo '20' (hex de 12 % de opacidad) se genera en
           MetricCard para el fondo del icono sin necesidad de un color adicional. */}
       <div className={styles.metrics}>
-        <MetricCard
-          title='Balance de Ventas'
-          value={formatCOP(balanceVentas)}
-          sub='Mes actual — facturas emitidas'
-          icon='💰'
-          color='#16a34a'
-          onClick={() => navigate('/reportes')}
-        />
+        {/* El balance de ventas y su enlace a /reportes solo se muestran a administradores. */}
+        {admin && (
+          <MetricCard
+            title='Balance de Ventas'
+            value={formatCOP(balanceVentas)}
+            sub='Mes actual — facturas emitidas'
+            icon='💰'
+            color='#16a34a'
+            onClick={() => navigate('/reportes')}
+          />
+        )}
         <MetricCard
           title='Productos Próximos a Vencer'
           value={productosVencer.length}
